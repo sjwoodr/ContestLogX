@@ -89,3 +89,7 @@ target_compile_definitions(test_contestdefutils PRIVATE CLX_SOURCE_DIR="${CMAKE_
 add_clx_test(test_cabrillodefaults test_cabrillodefaults.cpp
     ${CMAKE_SOURCE_DIR}/src/utils/cabrilloDefaults.cpp)
 target_compile_definitions(test_cabrillodefaults PRIVATE CLX_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+
+# File > Export format choice (ADIF, CSV, Cabrillo) from the save dialog
+add_clx_test(test_exportformat test_exportformat.cpp
+    ${CMAKE_SOURCE_DIR}/src/utils/exportFormat.cpp)

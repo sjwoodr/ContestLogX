@@ -219,6 +219,9 @@ private:
     ContactStatus resolveSpotStatus(const QString &callsign);
     void updateBandMapRange(double freqKHz);
     void loadQsosIntoModel(const QList<QsoRecord>& qsos, QProgressDialog* progressDialog);
+    // Cabrillo export for Contest > Generate Cabrillo log (asks where to save after
+    // the header window) and File > Export (fileName already chosen there).
+    void exportCabrillo(const QString& chosenFileName = QString());
 
     // Cloud storage (specs/005-cloud-storage). Implemented in mainWindowCloud.cpp.
     // The local file is always the primary store; cloud is a background BACKUP that

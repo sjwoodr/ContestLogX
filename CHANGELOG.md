@@ -4,6 +4,9 @@ All notable changes to ContestLogX are documented in this file.
 
 ## [0.9.17]
 
+### Other Changes and Bugfixes
+- File > Export now lists Cabrillo next to ADIF and CSV. Before, Cabrillo was only under Contest > Generate Cabrillo log, so it was easy to miss and end up sending ADIF to a sponsor that wants Cabrillo. Choosing it opens the same Cabrillo header window
+
 ## [0.9.16]
 
 ### Other Changes and Bugfixes

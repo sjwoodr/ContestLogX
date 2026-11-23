@@ -21,6 +21,7 @@
 #include "nextSerialWidget.h"
 #include "../utils/contestDefUtils.h"
 #include "../utils/cabrilloDefaults.h"
+#include "../utils/exportFormat.h"
 #include "scpLineEdit.h"
 #include "stationClassDialog.h"
 #include "contestSelectDialog.h"
@@ -3104,19 +3105,20 @@ void MainWindow::onSaveLogAs()
 
 void MainWindow::onExportAdif()
 {
+    QString selectedFilter;
     QString fileName = QFileDialog::getSaveFileName(this,
-        "Export Log", "",
-        "ADIF Files (*.adi);;"
-        "CSV Files (*.csv)");
+        "Export Log", "", ExportFormats::dialogFilters(), &selectedFilter);
 
     if (fileName.isEmpty())
         return;
 
-    // Ensure a recognized extension
-    if (!fileName.endsWith(".adi", Qt::CaseInsensitive) &&
-        !fileName.endsWith(".csv", Qt::CaseInsensitive)) {
-        fileName += ".adi";
+    const ExportChoice choice = ExportFormats::resolve(fileName, selectedFilter);
+    if (choice.format == ExportFormat::Cabrillo) {
+        // Same header window and writer as Contest > Generate Cabrillo log
+        exportCabrillo(choice.fileName);
+        return;
     }
+    fileName = choice.fileName;
 
     FileHandler fileHandler;
     fileHandler.setStationCallsign(getSessionCallsign());
@@ -5428,9 +5430,15 @@ void MainWindow::onContestSetup()
 
 void MainWindow::onExportCabrillo()
 {
-    DebugLogger::instance().log("MainWindow", 
-        QString("onExportCabrillo: m_contestEngine=%1, m_contestDefinition.isEmpty()=%2")
-        .arg(m_contestEngine ? "valid" : "null", m_contestDefinition.isEmpty() ? "true" : "false"));
+    exportCabrillo();
+}
+
+void MainWindow::exportCabrillo(const QString& chosenFileName)
+{
+    DebugLogger::instance().log("MainWindow",
+        QString("exportCabrillo: m_contestEngine=%1, m_contestDefinition.isEmpty()=%2, from File > Export=%3")
+        .arg(m_contestEngine ? "valid" : "null", m_contestDefinition.isEmpty() ? "true" : "false",
+             chosenFileName.isEmpty() ? "no" : "yes"));
     
     if (!m_contestEngine || m_contestDefinition.isEmpty()) {
         QMessageBox::warning(this, "No Contest", "No contest is currently loaded");
@@ -5458,16 +5466,19 @@ void MainWindow::onExportCabrillo()
         return;
     }
     
-    // Ask where to save - use callsign as default filename
-    QString defaultDir = QDir::homePath();
-    QString callsign = getSessionCallsign();
-    QString defaultFileName = callsign.isEmpty() ? "cabrillo.log" : callsign.toLower() + ".log";
-    
-    QString fileName = QFileDialog::getSaveFileName(this, "Export Cabrillo Log",
-        defaultDir + "/" + defaultFileName, "Log Files (*.log);;Cabrillo Files (*.cbr *.cab);;Text Files (*.txt);;All Files (*)");
-    
+    // Ask where to save, unless File > Export already did - use callsign as default filename
+    QString fileName = chosenFileName;
     if (fileName.isEmpty()) {
-        return;
+        QString defaultDir = QDir::homePath();
+        QString callsign = getSessionCallsign();
+        QString defaultFileName = callsign.isEmpty() ? "cabrillo.log" : callsign.toLower() + ".log";
+
+        fileName = QFileDialog::getSaveFileName(this, "Export Cabrillo Log",
+            defaultDir + "/" + defaultFileName, "Log Files (*.log);;Cabrillo Files (*.cbr *.cab);;Text Files (*.txt);;All Files (*)");
+
+        if (fileName.isEmpty()) {
+            return;
+        }
     }
     
     // Export
