@@ -32,6 +32,7 @@ private slots:
     void initTestCase();
 
     void exportsArrlSsQsoLine();
+    void importsArrlSsQsoLine();
     void exportsRigCwVariantAsCw();
     void mapsCabrilloContestNameToMode();
     void resolvesUnknownPlaceholderToEmpty();
@@ -111,8 +112,10 @@ QsoRecord TestCabrillo::makeSsQso()
 }
 
 // The ARRL SS QSO line carries both callsigns: the sent block uses our call,
-// the received block the worked station's. Layout per the SS Cabrillo spec is
-// freq, mode, date, time, then serial/prec/call/check/section for each side.
+// the received block the worked station's. Layout per the ARRL-SS Cabrillo
+// template is freq, mode, date, time, then call/serial/prec/check/section for
+// each side. The on-air order (serial, prec, call, check, section) is NOT what
+// Cabrillo wants: a 2026 log exported that way was rejected by the ARRL.
 void TestCabrillo::exportsArrlSsQsoLine()
 {
     const QStringList lines = exportLines(m_ssDef, {makeSsQso()}, "N9OH", "CW");
@@ -124,11 +127,43 @@ void TestCabrillo::exportsArrlSsQsoLine()
     }
     QVERIFY2(!qsoLine.isEmpty(), "no QSO: line was written");
 
-    QCOMPARE(qsoLine, QStringLiteral("QSO:  7040 CW 2026-11-07 2145 3 A N9OH 79 IN 52 B K1UI 72 CT"));
+    QCOMPARE(qsoLine, QStringLiteral("QSO:  7040 CW 2026-11-07 2145 N9OH 3 A 79 IN K1UI 52 B 72 CT"));
 
     // No placeholder may survive into a submitted log.
     QVERIFY2(!qsoLine.contains('{') && !qsoLine.contains('}'),
              qPrintable("unresolved placeholder in: " + qsoLine));
+}
+
+// Import reads the same template, so an SS log from another logger (call
+// first in each block, as the ARRL template has it) must land in the right
+// fields - the worked call, not our own, and serials as serials.
+void TestCabrillo::importsArrlSsQsoLine()
+{
+    const QString in = m_tmp.filePath("in.cbr");
+    QFile f(in);
+    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Text));
+    f.write("START-OF-LOG: 3.0\n"
+            "CONTEST: ARRL-SS-CW\n"
+            "CALLSIGN: N9OH\n"
+            "QSO:  7040 CW 2026-11-07 2145 N9OH 0003 A 79 IN K1UI 0052 B 72 CT\n"
+            "END-OF-LOG:\n");
+    f.close();
+
+    QList<QsoRecord> qsos;
+    CabrilloFile cab;
+    QVERIFY2(cab.load(in, qsos, m_ssDef), qPrintable(cab.lastError()));
+    QCOMPARE(qsos.size(), 1);
+
+    const QsoRecord& q = qsos.first();
+    QCOMPARE(q.getCall(), QStringLiteral("K1UI"));
+    QCOMPARE(q.getExchangeField("SNs"), QStringLiteral("0003"));
+    QCOMPARE(q.getExchangeField("PRECs"), QStringLiteral("A"));
+    QCOMPARE(q.getExchangeField("CHKs"), QStringLiteral("79"));
+    QCOMPARE(q.getExchangeField("EXCHs"), QStringLiteral("IN"));
+    QCOMPARE(q.getExchangeField("SNr"), QStringLiteral("0052"));
+    QCOMPARE(q.getExchangeField("PRECr"), QStringLiteral("B"));
+    QCOMPARE(q.getExchangeField("CHKr"), QStringLiteral("72"));
+    QCOMPARE(q.getExchangeField("EXCHr"), QStringLiteral("CT"));
 }
 
 // A Yaesu reports CW as "CW-U", and that is what reaches the QSO when the
@@ -144,7 +179,7 @@ void TestCabrillo::exportsRigCwVariantAsCw()
             if (l.startsWith("QSO:")) { qsoLine = l; break; }
         }
         QVERIFY2(!qsoLine.isEmpty(), qPrintable(QString("no QSO: line for %1").arg(rigMode)));
-        QCOMPARE(qsoLine, QStringLiteral("QSO:  7040 CW 2026-11-07 2145 3 A N9OH 79 IN 52 B K1UI 72 CT"));
+        QCOMPARE(qsoLine, QStringLiteral("QSO:  7040 CW 2026-11-07 2145 N9OH 3 A 79 IN K1UI 52 B 72 CT"));
     }
 }
 

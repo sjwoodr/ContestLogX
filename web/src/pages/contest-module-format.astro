@@ -625,7 +625,8 @@ import Layout from '../layouts/Layout.astro';
           <h3 class="text-lg font-semibold mb-2 mt-4">qsoTemplate tokens</h3>
           <p class="opacity-80 mb-2 text-sm">Built-in tokens: <code>{"{freq}"}</code>, <code>{"{mode}"}</code>, <code>{"{date}"}</code>, <code>{"{time}"}</code>, <code>{"{mycall}"}</code>, <code>{"{call}"}</code>, <code>{"{rst_sent}"}</code>, <code>{"{rst_rcvd}"}</code>, <code>{"{exch_sent}"}</code>, <code>{"{exch_rcvd}"}</code>, <code>{"{name_sent}"}</code>, <code>{"{name_rcvd}"}</code>, <code>{"{sn_sent}"}</code>, <code>{"{sn_rcvd}"}</code>.</p>
           <p class="opacity-80 mb-2 text-sm">Any other token is treated as an <strong>exchange field name</strong> and filled from the QSO's exchange map, so a contest can put its own fields in the template without a code change. ARRL Sweepstakes uses this for its five-part exchange:</p>
-          <pre class="rounded p-4 text-sm overflow-x-auto mb-2" style="background-color: #0d1117; color: #e6edf3;">{`"qsoTemplate": "QSO: {freq} {mode} {date} {time} {SNs} {PRECs} {mycall} {CHKs} {EXCHs} {SNr} {PRECr} {call} {CHKr} {EXCHr}"`}</pre>
+          <pre class="rounded p-4 text-sm overflow-x-auto mb-2" style="background-color: #0d1117; color: #e6edf3;">{`"qsoTemplate": "QSO: {freq} {mode} {date} {time} {mycall} {SNs} {PRECs} {CHKs} {EXCHs} {call} {SNr} {PRECr} {CHKr} {EXCHr}"`}</pre>
+          <p class="opacity-80 mb-2 text-sm">Follow the sponsor's Cabrillo template, not the on-air order: each side's callsign comes first in its block, even when it is sent mid-exchange on the air.</p>
           <p class="opacity-80 text-sm">Token names are case-sensitive and must match the exchange field exactly. A token naming a field the QSO does not carry resolves to an empty string, so a typo silently drops a column rather than leaving literal braces in the log - check the exported file when adding a new template.</p>
         </section>
 

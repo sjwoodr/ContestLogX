@@ -549,8 +549,11 @@ QSO's exchange map, so a contest can put its own fields in the template without
 a code change. ARRL Sweepstakes uses this for its five-part exchange:
 
 ```json
-"qsoTemplate": "QSO: {freq} {mode} {date} {time} {SNs} {PRECs} {mycall} {CHKs} {EXCHs} {SNr} {PRECr} {call} {CHKr} {EXCHr}"
+"qsoTemplate": "QSO: {freq} {mode} {date} {time} {mycall} {SNs} {PRECs} {CHKs} {EXCHs} {call} {SNr} {PRECr} {CHKr} {EXCHr}"
 ```
+
+Follow the sponsor's Cabrillo template, not the on-air order: each side's
+callsign comes first in its block, even when it is sent mid-exchange on the air.
 
 Token names are case-sensitive and must match the exchange field exactly. A
 token naming a field the QSO does not carry resolves to an empty string, so a

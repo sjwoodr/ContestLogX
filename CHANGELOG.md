@@ -4,6 +4,9 @@ All notable changes to ContestLogX are documented in this file.
 
 ## [0.9.17]
 
+### Contest Updates
+- ARRL Sweepstakes: the Cabrillo log now puts each callsign ahead of its serial number, precedence, check and section, as the ARRL requires. Before, the callsigns sat in on-air order and the ARRL rejected the log. Logs already saved are fine; export the Cabrillo again. Sweepstakes Cabrillo files from other loggers now import correctly too
+
 ### Other Changes and Bugfixes
 - File > Export now lists Cabrillo next to ADIF and CSV. Before, Cabrillo was only under Contest > Generate Cabrillo log, so it was easy to miss and end up sending ADIF to a sponsor that wants Cabrillo. Choosing it opens the same Cabrillo header window
 

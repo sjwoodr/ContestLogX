@@ -278,9 +278,9 @@
           }
         }
       },
-      "qsoTemplate": "QSO: {freq} {mode} {date} {time} {SNs} {PRECs} {mycall} {CHKs} {EXCHs} {SNr} {PRECr} {call} {CHKr} {EXCHr}",
+      "qsoTemplate": "QSO: {freq} {mode} {date} {time} {mycall} {SNs} {PRECs} {CHKs} {EXCHs} {call} {SNr} {PRECr} {CHKr} {EXCHr}",
       "requiredHeaders": ["CONTEST", "CALLSIGN", "LOCATION", "CATEGORY-ASSISTED", "CATEGORY-BAND", "CATEGORY-MODE", "CATEGORY-OPERATOR", "CATEGORY-POWER", "CATEGORY-TRANSMITTER", "CATEGORY-OVERLAY", "CLAIMED-SCORE", "CLUB", "CREATED-BY", "NAME", "ADDRESS", "ADDRESS-CITY", "ADDRESS-STATE-PROVINCE", "ADDRESS-POSTALCODE", "ADDRESS-COUNTRY", "EMAIL", "OPERATORS", "SOAPBOX"],
-      "notes": "Both halves of the exchange carry a callsign: the sent block uses your call and the received block the worked station's call. CATEGORY-OVERLAY is LIMITED-ANTENNAS for the overlay entry."
+      "notes": "Both halves of the exchange carry a callsign: the sent block uses your call and the received block the worked station's call. Each block starts with its callsign (call, serial, precedence, check, section), per the ARRL-SS Cabrillo template; the on-air order (serial, precedence, call, check, section) is rejected by the ARRL. CATEGORY-OVERLAY is LIMITED-ANTENNAS for the overlay entry."
     }
   },
   "callHistory": {
