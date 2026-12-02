@@ -8,6 +8,8 @@ All notable changes to ContestLogX are documented in this file.
 - ARRL Sweepstakes: the Cabrillo log now puts each callsign ahead of its serial number, precedence, check and section, as the ARRL requires. Before, the callsigns sat in on-air order and the ARRL rejected the log. Logs already saved are fine; export the Cabrillo again. Sweepstakes Cabrillo files from other loggers now import correctly too
 
 ### Other Changes and Bugfixes
+- Security: a malformed WSJT-X packet from another machine on the network could crash ContestLogX. Such packets are now ignored
+- Security: the Remote Dashboard no longer runs script hidden in a callsign or exchange, for example from an imported log. The phone's rig controls now accept only plain mode names, so they can't slip extra commands to rigctld or flrig. Thanks NE4RD (Linux in the Ham Shack #639) for the security review
 - File > Export now lists Cabrillo next to ADIF and CSV. Before, Cabrillo was only under Contest > Generate Cabrillo log, so it was easy to miss and end up sending ADIF to a sponsor that wants Cabrillo. Choosing it opens the same Cabrillo header window
 
 ## [0.9.16]

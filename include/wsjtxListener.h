@@ -32,6 +32,13 @@ public:
     bool isListening() const;
     int port() const;
 
+    // Datagram parsing, static so the unit tests can feed crafted packets.
+    // Every length in a datagram is untrusted (the socket accepts any sender).
+    static bool parseHeader(QDataStream& stream, quint32& messageType, QString& clientId);
+    static bool parseQsoLogged(QDataStream& stream, WsjtxQsoData& data);
+    static QString readUtf8(QDataStream& stream);
+    static QDateTime readDateTime(QDataStream& stream);
+
 signals:
     void qsoReceived(const WsjtxQsoData& data);
     void listening(int port);
@@ -48,11 +55,6 @@ private:
     static constexpr quint32 MSG_DECODE = 2;
     static constexpr quint32 MSG_QSO_LOGGED = 5;
     static constexpr quint32 MSG_ADIF_LOGGED = 12;
-
-    bool parseHeader(QDataStream& stream, quint32& messageType, QString& clientId);
-    bool parseQsoLogged(QDataStream& stream, WsjtxQsoData& data);
-    QString readUtf8(QDataStream& stream);
-    QDateTime readDateTime(QDataStream& stream);
 
     QUdpSocket *m_socket = nullptr;
     int m_port = 0;

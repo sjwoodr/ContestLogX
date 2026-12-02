@@ -429,20 +429,32 @@
         document.getElementById('prop-a').textContent   = (prop.aIndex != null) ? prop.aIndex : ' - ';
         document.getElementById('prop-k').textContent   = (prop.kIndex != null) ? prop.kIndex : ' - ';
 
+        // QSO fields come from the log, which can be an imported ADIF/CLX
+        // file, so they are untrusted: build cells with textContent, never
+        // by concatenating HTML.
         const tbody = document.getElementById('qso-tbody');
+        const row = (cells) => {
+          const tr = document.createElement('tr');
+          for (const text of cells) {
+            const td = document.createElement('td');
+            td.textContent = text;
+            tr.appendChild(td);
+          }
+          return tr;
+        };
         if (!qsos.qsos || qsos.qsos.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="5" style="color: var(--muted)">no QSOs yet</td></tr>';
+          const tr = row(['no QSOs yet']);
+          tr.firstChild.colSpan = 5;
+          tr.firstChild.style.color = 'var(--muted)';
+          tbody.replaceChildren(tr);
         } else {
-          tbody.innerHTML = qsos.qsos.map(q => {
-            const band = fmtBandFromHz(q.freqHz);
-            return '<tr>' +
-              '<td>' + fmtTime(q.timeUtc) + '</td>' +
-              '<td>' + (q.call || '') + '</td>' +
-              '<td>' + band + '</td>' +
-              '<td>' + (q.mode || '') + '</td>' +
-              '<td>' + [q.rstRcvd, q.exchRcvd].filter(x => x).join(' ') + '</td>' +
-            '</tr>';
-          }).join('');
+          tbody.replaceChildren(...qsos.qsos.map(q => row([
+            fmtTime(String(q.timeUtc || '')),
+            String(q.call || ''),
+            fmtBandFromHz(q.freqHz),
+            String(q.mode || ''),
+            [q.rstRcvd, q.exchRcvd].filter(x => x).join(' '),
+          ])));
         }
 
         const now = new Date();

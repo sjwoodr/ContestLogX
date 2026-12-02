@@ -174,6 +174,10 @@ bool WsjtxListener::parseQsoLogged(QDataStream& stream, WsjtxQsoData& data)
         // propagationMode - optional, ignore
     }
 
+    // ReadPastEnd is fine (older schema without the trailing fields);
+    // ReadCorruptData means a string length didn't fit the datagram.
+    if (stream.status() == QDataStream::ReadCorruptData)
+        return false;
     return !data.callsign.isEmpty();
 }
 
@@ -181,12 +185,25 @@ QString WsjtxListener::readUtf8(QDataStream& stream)
 {
     // WSJT-X encodes strings as QByteArray (quint32 length + raw UTF-8),
     // NOT as Qt's QString (quint32 length + UTF-16BE).
+    if (stream.status() != QDataStream::Ok)
+        return QString();
     quint32 length = 0;
     stream >> length;
     if (length == 0xFFFFFFFF || length == 0)
         return QString();
-    QByteArray bytes(length, 0);
-    stream.readRawData(bytes.data(), length);
+    // The length comes straight off the network (the listener accepts any
+    // sender), so never allocate more than the datagram actually holds: a
+    // ~20-byte packet claiming 4 GiB would otherwise crash CLX.
+    const qint64 remaining = stream.device() ? stream.device()->bytesAvailable() : 0;
+    if (static_cast<qint64>(length) > remaining) {
+        stream.setStatus(QDataStream::ReadCorruptData);
+        return QString();
+    }
+    QByteArray bytes(static_cast<qsizetype>(length), Qt::Uninitialized);
+    if (stream.readRawData(bytes.data(), static_cast<int>(length)) != static_cast<int>(length)) {
+        stream.setStatus(QDataStream::ReadCorruptData);
+        return QString();
+    }
     return QString::fromUtf8(bytes);
 }
 

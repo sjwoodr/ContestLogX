@@ -289,7 +289,9 @@ QString FlrigClient::buildXmlRpcCall(const QString& method, const QVariantList& 
                     xml += "<boolean>" + QString::number(param.toBool() ? 1 : 0) + "</boolean>";
                     break;
                 default:
-                    xml += "<string>" + param.toString() + "</string>";
+                    // Escape &, <, > so a string param (mode, CW text) can't
+                    // close the element and inject XML-RPC structure.
+                    xml += "<string>" + param.toString().toHtmlEscaped() + "</string>";
                     break;
             }
             

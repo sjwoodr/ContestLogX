@@ -42,6 +42,13 @@ add_clx_test(test_modeutils test_modeutils.cpp
     ${CMAKE_SOURCE_DIR}/src/utils/modeUtils.cpp
     ${CMAKE_SOURCE_DIR}/src/core/qsoRecord.cpp)
 
+# WSJT-X UDP datagram parsing against crafted/oversized length fields
+# (header included so AUTOMOC generates moc for the Q_OBJECT class)
+add_clx_test(test_wsjtxlistener test_wsjtxlistener.cpp
+    ${CMAKE_SOURCE_DIR}/src/net/wsjtxListener.cpp
+    ${CMAKE_SOURCE_DIR}/include/wsjtxListener.h
+    ${CMAKE_SOURCE_DIR}/src/utils/debugLogger.cpp)
+
 # S3 SigV4 signer tests (validates against AWS published test vectors)
 add_clx_test(test_s3signer test_s3signer.cpp
     ${CMAKE_SOURCE_DIR}/src/net/s3Signer.cpp)

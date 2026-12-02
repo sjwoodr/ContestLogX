@@ -113,6 +113,15 @@ QString HamlibWorker::sendCommand(const QString& command, int timeoutMs)
         return QString();
     }
 
+    // rigctld is line-oriented: a CR/LF inside an argument would start a
+    // second command (e.g. "USB\nT 1" keys PTT). Callers pass single
+    // commands, so refuse anything that isn't one.
+    if (command.contains(QLatin1Char('\n')) || command.contains(QLatin1Char('\r'))) {
+        DebugLogger::instance().log("Hamlib",
+            "Refused command containing a line break (possible injection)");
+        return QString();
+    }
+
     // Drain stale data
     if (m_socket->bytesAvailable() > 0) {
         m_socket->readAll();
@@ -183,7 +192,11 @@ void HamlibWorker::doSetMode(const QString& mode)
 
 void HamlibWorker::doSendCW(const QString& text)
 {
-    QString cmd = QString("b %1").arg(text.toUpper());
+    // A multi-line CW macro is still one message: fold line breaks into
+    // spaces rather than letting sendCommand() refuse it.
+    QString flat = text.toUpper();
+    flat.replace(QLatin1Char('\r'), QLatin1Char(' ')).replace(QLatin1Char('\n'), QLatin1Char(' '));
+    QString cmd = QString("b %1").arg(flat);
     emit setterResult(isSuccess(sendCommand(cmd)));
 }
 

@@ -50,6 +50,7 @@
 #include "cwDecoderWidget.h"
 #include "net/clxSnapshot.h"
 #include "net/httpServer.h"
+#include <QCryptographicHash>
 #include <QFile>
 #include <QUuid>
 #include <QJsonArray>
@@ -9899,6 +9900,30 @@ void MainWindow::registerRemoteRoutes()
         }
         r.body = f.readAll();
         r.contentType = QStringLiteral("text/html; charset=utf-8");
+        // CSP: only the page's own inline <script> (pinned by hash) may run,
+        // so markup that slips into the page - e.g. a crafted call or
+        // exchange from an imported log - can't execute (inline event
+        // handlers like onerror= are blocked too). Hash is computed from the
+        // served bytes so editing dashboard.html can't leave it stale.
+        const int open = r.body.indexOf("<script>");
+        const int close = r.body.indexOf("</script>", open);
+        if (open >= 0 && close > open) {
+            const int start = open + int(qstrlen("<script>"));
+            // Browsers hash the script text after the HTML parser turns
+            // CRLF/CR into LF; a Windows checkout may embed CRLF.
+            QByteArray script = r.body.mid(start, close - start);
+            script.replace("\r\n", "\n").replace('\r', '\n');
+            const QByteArray hash = QCryptographicHash::hash(
+                script, QCryptographicHash::Sha256).toBase64();
+            r.extraHeaders.insert(QStringLiteral("Content-Security-Policy"),
+                QStringLiteral("default-src 'none'; script-src 'sha256-%1'; "
+                               "style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; "
+                               "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+                    .arg(QString::fromLatin1(hash)));
+        }
+        r.extraHeaders.insert(QStringLiteral("X-Content-Type-Options"), QStringLiteral("nosniff"));
+        // The page URL carries ?token=; never leak it in a Referer header.
+        r.extraHeaders.insert(QStringLiteral("Referrer-Policy"), QStringLiteral("no-referrer"));
         return r;
     };
     m_httpServer->registerRoute("GET", "/",               dashboardHandler);
@@ -10102,6 +10127,16 @@ void MainWindow::registerRemoteRoutes()
             }
             if (body.contains(QStringLiteral("mode"))) {
                 const QString mode = body.value(QStringLiteral("mode")).toString();
+                // Mode is written into rigctld's line protocol and flrig's
+                // XML-RPC, so only accept a plain mode token (USB, CW-U,
+                // PKTUSB, ...); a newline here would smuggle in a second
+                // rigctld command such as PTT.
+                static const QRegularExpression kModeToken(QStringLiteral("^[A-Za-z0-9_+-]{1,16}$"));
+                if (!mode.isEmpty() && !kModeToken.match(mode).hasMatch()) {
+                    HttpResponse r; r.status = 400;
+                    r.body = QByteArray("{\"error\":\"invalid mode\"}");
+                    return r;
+                }
                 if (!mode.isEmpty() && !rig->setMode(mode)) {
                     HttpResponse r; r.status = 502;
                     r.body = QByteArray("{\"error\":\"rig rejected setMode\"}");
