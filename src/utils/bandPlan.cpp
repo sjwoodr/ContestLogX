@@ -156,3 +156,46 @@ QString BandPlan::freq2CabrilloBand(double freqKhz)
     
     return "";  // Unknown band
 }
+
+namespace {
+// Usual operating frequencies (kHz) per band: phone, CW, digital (FT8).
+// Phone picks sit inside the US General segment so any licensee can use them
+// (7200, not 7150; 3800, 14250, 21300). 30m has no phone, so phone lands on
+// the CW spot; 60m is channelized and lands on channel 1.
+struct Landing { const char *band; double phone; double cw; double digital; };
+const Landing kLanding[] = {
+    {"160m",   1850.0,   1820.0,   1840.0},
+    {"80m",    3800.0,   3530.0,   3573.0},
+    {"60m",    5330.5,   5330.5,   5357.0},
+    {"40m",    7200.0,   7030.0,   7074.0},
+    {"30m",   10120.0,  10120.0,  10136.0},
+    {"20m",   14250.0,  14030.0,  14074.0},
+    {"17m",   18140.0,  18080.0,  18100.0},
+    {"15m",   21300.0,  21030.0,  21074.0},
+    {"12m",   24950.0,  24900.0,  24915.0},
+    {"10m",   28400.0,  28030.0,  28074.0},
+    {"6m",    50125.0,  50090.0,  50313.0},
+    {"2m",   144200.0, 144050.0, 144174.0},
+};
+} // namespace
+
+double BandPlan::landingFreqKhz(const QString &band, ModeClass modeClass)
+{
+    for (const Landing &l : kLanding) {
+        if (band.compare(QLatin1String(l.band), Qt::CaseInsensitive) == 0) {
+            switch (modeClass) {
+            case ModeClass::Cw:      return l.cw;
+            case ModeClass::Digital: return l.digital;
+            case ModeClass::Phone:   return l.phone;
+            }
+        }
+    }
+    return 0.0;
+}
+
+QString BandPlan::ssbSideband(double freqKhz)
+{
+    if (freqKhz >= 5300.0 && freqKhz < 5410.0)
+        return QStringLiteral("USB");   // 60m
+    return freqKhz < 10000.0 ? QStringLiteral("LSB") : QStringLiteral("USB");
+}

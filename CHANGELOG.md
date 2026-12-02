@@ -10,6 +10,7 @@ All notable changes to ContestLogX are documented in this file.
 ### Other Changes and Bugfixes
 - Security: a malformed WSJT-X packet from another machine on the network could crash ContestLogX. Such packets are now ignored
 - Security: the Remote Dashboard no longer runs script hidden in a callsign or exchange, for example from an imported log. The phone's rig controls now accept only plain mode names, so they can't slip extra commands to rigctld or flrig. Thanks NE4RD (Linux in the Ham Shack #639) for the security review
+- Remote Dashboard: the band buttons now go to a usual operating frequency for the mode you're in (40m: 7.200 on phone, 7.030 on CW, 7.074 on digital) instead of the bottom of the band, and on SSB switch to LSB below 10 MHz and USB above. Thanks NE4RD for the suggestion
 - File > Export now lists Cabrillo next to ADIF and CSV. Before, Cabrillo was only under Contest > Generate Cabrillo log, so it was easy to miss and end up sending ADIF to a sponsor that wants Cabrillo. Choosing it opens the same Cabrillo header window
 
 ## [0.9.16]

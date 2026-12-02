@@ -21,6 +21,8 @@ private slots:
     void testFreq2CabrilloBandMicrowave();
     void testFreq2CabrilloBand10GHz();
     void testBandEdgesKhz();
+    void testLandingFreqKhz();
+    void testSsbSideband();
 };
 
 void TestBandPlan::testFreq2BandHF()
@@ -113,6 +115,43 @@ void TestBandPlan::testBandEdgesKhz()
     }
 
     QVERIFY(!BandPlan::bandEdgesKhz("11m", start, end));
+}
+
+// Dashboard band buttons land on a usual operating frequency for the rig's
+// mode, not the band edge (reviewer: 40 from USB went to 7000.0).
+void TestBandPlan::testLandingFreqKhz()
+{
+    using MC = BandPlan::ModeClass;
+    QCOMPARE(BandPlan::landingFreqKhz("40m", MC::Phone),   7200.0);
+    QCOMPARE(BandPlan::landingFreqKhz("40m", MC::Cw),      7030.0);
+    QCOMPARE(BandPlan::landingFreqKhz("40m", MC::Digital), 7074.0);
+    QCOMPARE(BandPlan::landingFreqKhz("20m", MC::Phone),  14250.0);
+    QCOMPARE(BandPlan::landingFreqKhz("20M", MC::Phone),  14250.0);   // case-insensitive
+    QCOMPARE(BandPlan::landingFreqKhz("11m", MC::Phone),      0.0);
+    QCOMPARE(BandPlan::landingFreqKhz("",    MC::Cw),         0.0);
+
+    // Every landing spot is inside the band it belongs to
+    double start = 0.0, end = 0.0;
+    for (const char *band : {"160m", "80m", "60m", "40m", "30m", "20m", "17m",
+                             "15m", "12m", "10m", "6m", "2m"}) {
+        QVERIFY2(BandPlan::bandEdgesKhz(band, start, end), band);
+        for (MC mc : {MC::Phone, MC::Cw, MC::Digital}) {
+            const double khz = BandPlan::landingFreqKhz(band, mc);
+            QVERIFY2(khz >= start && khz < end, band);
+            QCOMPARE(BandPlan::freq2Band(khz), QString(band));
+        }
+    }
+}
+
+void TestBandPlan::testSsbSideband()
+{
+    QCOMPARE(BandPlan::ssbSideband(1850.0),  QStringLiteral("LSB"));
+    QCOMPARE(BandPlan::ssbSideband(3800.0),  QStringLiteral("LSB"));
+    QCOMPARE(BandPlan::ssbSideband(5330.5),  QStringLiteral("USB"));   // 60m
+    QCOMPARE(BandPlan::ssbSideband(7200.0),  QStringLiteral("LSB"));
+    QCOMPARE(BandPlan::ssbSideband(14250.0), QStringLiteral("USB"));
+    QCOMPARE(BandPlan::ssbSideband(28400.0), QStringLiteral("USB"));
+    QCOMPARE(BandPlan::ssbSideband(50125.0), QStringLiteral("USB"));
 }
 
 QTEST_MAIN(TestBandPlan)

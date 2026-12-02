@@ -10150,43 +10150,49 @@ void MainWindow::registerRemoteRoutes()
             return jsonResp(j);
         });
 
-    // POST /api/rig/band - jump rig to the low edge of the named band.
-    // Body: {radio: "L|R", band: "20m|40m|..."}. Useful for quick band
-    // changes from a phone without having to know the exact frequency.
-    auto bandToFreqHz = [](const QString& band) -> double {
-        // Low-edge anchors - operator fine-tunes from there. Matches the
-        // band-edge constants in BandPlan::freq2Band().
-        static const QHash<QString, double> t = {
-            {"160m", 1800000}, {"80m", 3500000}, {"60m", 5330500},
-            {"40m",  7000000}, {"30m",10100000}, {"20m",14000000},
-            {"17m", 18068000}, {"15m",21000000}, {"12m",24890000},
-            {"10m", 28000000}, {"6m", 50000000}, {"2m",144000000},
-        };
-        return t.value(band.toLower(), 0.0);
-    };
+    // POST /api/rig/band - jump rig to a usual operating frequency on the
+    // named band for the mode it's in (phone 7200, CW 7030, digital 7074 on
+    // 40m - BandPlan::landingFreqKhz), not the band edge. On SSB the sideband
+    // follows the band (LSB below 10 MHz, USB above). Body: {radio: "L|R",
+    // band: "20m|40m|..."}. Useful for quick band changes from a phone
+    // without having to know the exact frequency.
     m_httpServer->registerRoute("POST", "/api/rig/band",
-        [this, jsonResp, parseJsonBody, resolveRig, bandToFreqHz](const HttpRequest& req) {
+        [this, jsonResp, parseJsonBody, resolveRig](const HttpRequest& req) {
             QJsonObject body;
             if (auto err = parseJsonBody(req, body)) return *err;
             RigInterface* rig = nullptr; bool isR = false; HttpResponse err;
             if (!resolveRig(body, rig, isR, err)) return err;
 
             const QString band = body.value(QStringLiteral("band")).toString();
-            const double freqHz = bandToFreqHz(band);
-            if (freqHz <= 0) {
+            const QString curMode = ModeUtils::normalizeMode(isR ? m_lastModeR : m_lastMode);
+            const BandPlan::ModeClass modeClass =
+                curMode == QLatin1String("CW") ? BandPlan::ModeClass::Cw
+                : ModeUtils::isDigital(curMode) ? BandPlan::ModeClass::Digital
+                : BandPlan::ModeClass::Phone;
+            const double freqKhz = BandPlan::landingFreqKhz(band, modeClass);
+            if (freqKhz <= 0) {
                 HttpResponse r; r.status = 400;
                 r.body = QByteArray("{\"error\":\"unknown or missing 'band' (e.g. '20m')\"}");
                 return r;
             }
+            const double freqHz = freqKhz * 1000.0;
             if (!rig->setFrequency(freqHz)) {
                 HttpResponse r; r.status = 502;
                 r.body = QByteArray("{\"error\":\"rig rejected setFrequency\"}");
                 return r;
             }
+            // Only flip USB <-> LSB; AM, FM, CW and data modes stay as they are.
+            QString mode = curMode;
+            if (curMode == QLatin1String("USB") || curMode == QLatin1String("LSB")) {
+                const QString sideband = BandPlan::ssbSideband(freqKhz);
+                if (sideband != curMode && rig->setMode(sideband))
+                    mode = sideband;
+            }
             QJsonObject j;
             j["ok"]     = true;
             j["band"]   = band;
             j["freqHz"] = freqHz;
+            j["mode"]   = mode;
             return jsonResp(j);
         });
 

@@ -18,6 +18,16 @@ public:
     // Edges of a band named as freq2Band() names it ("20m"); false if unknown.
     static bool bandEdgesKhz(const QString &band, double &startKhz, double &endKhz);
     static QString freq2CabrilloBand(double freqKhz);
+
+    // Where a "go to band" button should land, by the kind of mode the rig
+    // is in: a usual operating frequency (40m: phone 7200, CW 7030, digital
+    // 7074 kHz), not the band edge. 0 if the band is unknown.
+    enum class ModeClass { Phone, Cw, Digital };
+    static double landingFreqKhz(const QString &band, ModeClass modeClass);
+
+    // Conventional SSB sideband for a frequency: LSB below 10 MHz, USB
+    // above, and USB on 60m (channelized, USB by regulation).
+    static QString ssbSideband(double freqKhz);
 };
 
 #endif // BANDPLAN_H
