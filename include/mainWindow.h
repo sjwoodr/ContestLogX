@@ -41,6 +41,7 @@
 #include "rateWidget.h"
 #include "nextSerialWidget.h"
 #include "wsjtxListener.h"
+#include "../src/utils/tuneAwayTracker.h"
 #include "net/cloudStorageTypes.h"
 
 namespace clx::net {
@@ -252,6 +253,11 @@ private:
     
     void clearEntryForm();
     void clearEntryFormR();
+    // Tune-away: wipe/park the unlogged entry, or restore a parked one, for
+    // a rig frequency poll on radio L or R (see TuneAwayTracker).
+    void handleTuneAway(bool isRadioR, double freqKhz);
+    // Tell radio L/R's tune-away tracker the call field changed.
+    void noteCallEditForTuneAway(bool isRadioR, const QString& text, bool typedByOperator);
     QWidget* createEntryPanel(EntryPanelWidgets& widgets, const QString& radioLabel);
     void wireEntryPanelConnections(EntryPanelWidgets& widgets, bool isRadioR);
     void switchActiveRadio();
@@ -442,6 +448,8 @@ private:
     QString m_rigBackendR;
     QTimer *m_rigPollTimerR = nullptr;
     double m_lastFrequencyR = 0.0;
+    TuneAwayTracker m_tuneAwayL;
+    TuneAwayTracker m_tuneAwayR;
     QString m_lastModeR;
     int m_lastWpmR = 0;
 

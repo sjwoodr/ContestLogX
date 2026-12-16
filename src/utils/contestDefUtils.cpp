@@ -7,6 +7,7 @@
 
 #include "contestDefUtils.h"
 
+#include <QHash>
 #include <QJsonArray>
 
 namespace {
@@ -52,4 +53,40 @@ bool ContestDefUtils::sendsSerialNumber(const QJsonObject& contestDef,
             return columnVisible(contestDef, field["name"].toString(), promptValue);
     }
     return false;
+}
+
+QString ContestDefUtils::entryFieldLabel(const QJsonObject& contestDef, const QString& column)
+{
+    const QJsonArray qsoFields = contestDef.value(QStringLiteral("qsoFields")).toArray();
+    for (const QJsonValue& v : qsoFields) {
+        const QJsonObject field = v.toObject();
+        if (field.value(QStringLiteral("column")).toString() != column)
+            continue;
+        QString name = field.value(QStringLiteral("name")).toString().trimmed();
+        if (name.isEmpty())
+            break;
+        for (const QString& suffix : {QStringLiteral(" Received"), QStringLiteral(" Rcvd")}) {
+            if (name.size() > suffix.size() && name.endsWith(suffix, Qt::CaseInsensitive)) {
+                name.chop(suffix.size());
+                break;
+            }
+        }
+        return name;
+    }
+
+    // No friendly name: drop the lowercase received suffix ("RSTr" -> "RST"),
+    // and say "Sent" for a sent field so a panel with both RSTs and RSTr
+    // (General DXCC) doesn't show two "RST" boxes. Spell out the codes that
+    // read as words so they match the contests that do name them.
+    if (column.size() > 1 && (column.endsWith(QLatin1Char('r')) || column.endsWith(QLatin1Char('s')))
+        && column.at(column.size() - 2).isUpper()) {
+        static const QHash<QString, QString> kWords = {
+            {QStringLiteral("EXCH"), QStringLiteral("Exch")},
+            {QStringLiteral("NAME"), QStringLiteral("Name")},
+        };
+        const QString base = column.left(column.size() - 1);
+        const QString label = kWords.value(base, base);
+        return column.endsWith(QLatin1Char('s')) ? label + QStringLiteral(" Sent") : label;
+    }
+    return column;
 }

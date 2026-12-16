@@ -4171,6 +4171,14 @@ void MainWindow::onLogQso()
                 .arg(score.contestScore));
     }
     
+    // A call parked by tuning away and now worked never comes back.
+    {
+        TuneAwayTracker& t = (m_so2rEnabled && m_activeRadio == ActiveRadio::Right)
+                                 ? m_tuneAwayR : m_tuneAwayL;
+        t.forget(callsign);
+        t.forget(callEdit->text());
+    }
+
     // Clear the active radio's entry form
     if (m_so2rEnabled && m_activeRadio == ActiveRadio::Right)
         clearEntryFormR();
@@ -4439,6 +4447,7 @@ void MainWindow::onUpdateRigDisplay()
             m_bandMapWidget->setRigFrequency(freqKHz / 1000.0); // MHz
 
         updateBandMapRange(freqKHz);
+        handleTuneAway(false, freqKHz);
     }
     
     // Update mode if changed. Rigs name the sideband as well as the mode
@@ -5529,7 +5538,7 @@ void MainWindow::onAbout()
     msgBox.setTextFormat(Qt::RichText);
     msgBox.setTextInteractionFlags(Qt::TextBrowserInteraction);
     msgBox.setText(
-        "<b>ContestLogX - Version 0.9.17 (Beta)</b><br><br>"
+        "<b>ContestLogX - Version 0.9.18 (Beta)</b><br><br>"
         "Cross-platform amateur radio contest logging software<br><br>"
         "Copyright &copy; 2025-2026, by Steve Woodruff, N9OH<br><br>"
         "<a href=\"https://contestlogx.com\">https://contestlogx.com</a><br><br>"
@@ -7405,7 +7414,7 @@ void MainWindow::updateQsoEntryFields()
             }
         } else {
             // Create new widgets
-            label = new QLabel(fieldName + ":");
+            label = new QLabel(ContestDefUtils::entryFieldLabel(m_contestDefinition, fieldName) + ":");
             edit = new QLineEdit();
         }
         
@@ -7544,7 +7553,7 @@ void MainWindow::updateQsoEntryFields()
                     }
                 }
             } else {
-                label = new QLabel(fieldName + ":");
+                label = new QLabel(ContestDefUtils::entryFieldLabel(m_contestDefinition, fieldName) + ":");
                 edit = new QLineEdit();
             }
 
@@ -8946,11 +8955,20 @@ void MainWindow::onPostScore()
             data.dxccCountry = entity.primaryPrefix;
     }
 
-    // Operating class from userPrompts
-    QString powerPrompt = m_contestEngine->getUserPromptValue("powerCategory");
-    if (powerPrompt == "HP") data.power = "HIGH";
-    else if (powerPrompt == "LP") data.power = "LOW";
-    else if (powerPrompt == "QRP") data.power = "QRP";
+    // Power: same inference as the Cabrillo header, so contest mappings
+    // apply (Sweepstakes takes it from the precedence letter - Q/A/B - and
+    // only asks the power question for U, M and S).
+    const QString cabPower = CabrilloDefaults::fromSetup(
+        m_contestDefinition, m_contestEngine->getStationClass(),
+        m_contestEngine->getUserPromptValues()).value("CATEGORY-POWER");
+    if (cabPower == "HIGH" || cabPower == "LOW" || cabPower == "QRP") {
+        data.power = cabPower;
+    } else {
+        QString powerPrompt = m_contestEngine->getUserPromptValue("powerCategory");
+        if (powerPrompt == "HP") data.power = "HIGH";
+        else if (powerPrompt == "LP") data.power = "LOW";
+        else if (powerPrompt == "QRP") data.power = "QRP";
+    }
 
     QString opCat = m_contestEngine->getUserPromptValue("operatingCategory");
     if (opCat.contains("MULTI") || opCat.startsWith("MS") || opCat.startsWith("M2") || opCat.startsWith("MM")) {
@@ -9351,6 +9369,15 @@ void MainWindow::wireEntryPanelConnections(EntryPanelWidgets& w, bool isRadioR)
         updateRunSPButtons();
     });
     connect(w.callEdit, &QLineEdit::textChanged, this, &MainWindow::onCallChanged);
+    // Tune-away tracking: a keystroke anchors the call at the current
+    // frequency; any other change (band map/decoder click, WSJT-X prefill,
+    // restore) anchors once the rig settles.
+    connect(w.callEdit, &QLineEdit::textEdited, this, [this, isRadioR](const QString& text) {
+        noteCallEditForTuneAway(isRadioR, text, true);
+    });
+    connect(w.callEdit, &QLineEdit::textChanged, this, [this, isRadioR](const QString& text) {
+        noteCallEditForTuneAway(isRadioR, text, false);
+    });
     connect(w.exchangeEdit, &QLineEdit::textChanged, this, &MainWindow::onExchangeChanged);
 }
 
@@ -9365,6 +9392,83 @@ void MainWindow::clearEntryFormR()
     }
     m_exchangeSentR = false;
     m_entryWidgetsR.callEdit->setFocus();
+}
+
+void MainWindow::noteCallEditForTuneAway(bool isRadioR, const QString& text, bool typedByOperator)
+{
+    if (isRadioR)
+        m_tuneAwayR.callChanged(text, typedByOperator, m_lastFrequencyR);
+    else
+        m_tuneAwayL.callChanged(text, typedByOperator, m_lastFrequency);
+}
+
+// CW, digital or phone, for a mode string from the rig.
+static BandPlan::ModeClass modeClassOf(const QString& rigMode)
+{
+    const QString mode = ModeUtils::normalizeMode(rigMode);
+    if (mode == QLatin1String("CW"))
+        return BandPlan::ModeClass::Cw;
+    return ModeUtils::isDigital(mode) ? BandPlan::ModeClass::Digital : BandPlan::ModeClass::Phone;
+}
+
+void MainWindow::handleTuneAway(bool isRadioR, double freqKhz)
+{
+    if (!Settings::instance().getTuneAwayClearsCall())
+        return;
+    QLineEdit* callEdit = isRadioR ? m_entryWidgetsR.callEdit : m_callEdit;
+    if (!callEdit)
+        return;
+    TuneAwayTracker& tracker = isRadioR ? m_tuneAwayR : m_tuneAwayL;
+    QMap<QString, QLineEdit*>& fields = isRadioR ? m_entryWidgetsR.exchangeFields : m_exchangeFields;
+    const QString call = callEdit->text().trimmed().toUpper();
+
+    const QString heardMode = isRadioR ? m_lastModeR : m_lastMode;
+    const TuneAwayLimits limits = Settings::instance().getTuneAwayLimits(modeClassOf(heardMode));
+
+    switch (tracker.onFrequency(freqKhz, call, limits)) {
+    case TuneAwayTracker::Action::None:
+        return;
+
+    case TuneAwayTracker::Action::Wipe: {
+        QMap<QString, QString> typed;
+        for (auto it = fields.constBegin(); it != fields.constEnd(); ++it) {
+            if (it.value() && it.value() != callEdit && !it.value()->text().isEmpty())
+                typed.insert(it.key(), it.value()->text());
+        }
+        const double atKhz = tracker.park(call, typed, limits);
+        // N1MM-style: leave the station on the band map where it was heard.
+        if (m_bandMapWidget && TuneAwayTracker::looksLikeCallsign(call)) {
+            SpotData spot;
+            spot.callsign = call;
+            spot.freqMhz = atKhz / 1000.0;
+            spot.mode = heardMode;
+            spot.spotter = getSessionCallsign();
+            spot.timestamp = QDateTime::currentDateTimeUtc();
+            spot.status = resolveSpotStatus(call);
+            m_bandMapWidget->addOrUpdateSpot(spot);
+        }
+        if (isRadioR) clearEntryFormR(); else clearEntryForm();
+        if (m_statusLabel)
+            m_statusLabel->setText(QString("%1 cleared (tuned away from %2 kHz) - tune back to bring it back")
+                                       .arg(call).arg(atKhz, 0, 'f', 1));
+        DebugLogger::instance().log("MainWindow",
+            QString("Tune-away: parked %1 at %2 kHz (radio %3)").arg(call).arg(atKhz, 0, 'f', 1)
+                .arg(isRadioR ? "R" : "L"));
+        return;
+    }
+
+    case TuneAwayTracker::Action::Restore: {
+        const TuneAwayTracker::Parked& p = tracker.restored();
+        callEdit->setText(p.call);
+        for (auto it = p.fields.constBegin(); it != p.fields.constEnd(); ++it) {
+            if (QLineEdit* e = fields.value(it.key()))
+                e->setText(it.value());
+        }
+        if (m_statusLabel)
+            m_statusLabel->setText(QString("%1 restored at %2 kHz").arg(p.call).arg(p.freqKhz, 0, 'f', 1));
+        return;
+    }
+    }
 }
 
 void MainWindow::enableSo2r()
@@ -9573,6 +9677,8 @@ void MainWindow::onUpdateRigDisplayR()
     int wpm = m_rigClientR->getCWSpeed();
 
     m_lastFrequencyR = freqKHz;
+    if (freqKHz > 0)
+        handleTuneAway(true, freqKHz);
     if (!mode.isEmpty() && mode != m_lastModeR) {
         QString oldMode = m_lastModeR;
         m_lastModeR = mode;
@@ -9645,6 +9751,15 @@ void MainWindow::spawnOrRefreshCwDecoders()
                     this, &MainWindow::onDecoderCallClicked);
             connect(slot, &CwDecoderWidget::rstClicked,
                     this, &MainWindow::onDecoderRstClicked);
+            // Audio trouble (sound card busy or silent, microphone denied)
+            // is shown in the decoder dock; mirror it in the status bar so
+            // it's seen even when the dock is tucked away. No dialog.
+            connect(slot, &CwDecoderWidget::audioError, this,
+                    [this, right](const QString& message) {
+                if (m_statusLabel)
+                    m_statusLabel->setText(QString("CW Decoder (Radio %1): %2")
+                                               .arg(right ? "R" : "L", message));
+            });
 
             // Keep the Window menu entry's checked state in sync with actual
             // dock visibility (e.g., operator closes the dock via the X).
@@ -10099,6 +10214,13 @@ void MainWindow::registerRemoteRoutes()
             errOut.body = QByteArray("{\"error\":\"rig not available\"}");
             return false;
         }
+        // Say so plainly rather than letting setFrequency() fail with a
+        // vague "rejected" - the dashboard shows this text to the operator.
+        if (!rigOut->isConnected()) {
+            errOut.status = 503;
+            errOut.body = QByteArray("{\"error\":\"rig not connected\"}");
+            return false;
+        }
         return true;
     };
 
@@ -10120,7 +10242,7 @@ void MainWindow::registerRemoteRoutes()
                 }
                 if (!rig->setFrequency(freqHz)) {
                     HttpResponse r; r.status = 502;
-                    r.body = QByteArray("{\"error\":\"rig rejected setFrequency\"}");
+                    r.body = QByteArray("{\"error\":\"rig did not accept the frequency\"}");
                     return r;
                 }
                 anyChange = true;
@@ -10139,7 +10261,7 @@ void MainWindow::registerRemoteRoutes()
                 }
                 if (!mode.isEmpty() && !rig->setMode(mode)) {
                     HttpResponse r; r.status = 502;
-                    r.body = QByteArray("{\"error\":\"rig rejected setMode\"}");
+                    r.body = QByteArray("{\"error\":\"rig did not accept the mode\"}");
                     return r;
                 }
                 anyChange = true;
@@ -10165,10 +10287,7 @@ void MainWindow::registerRemoteRoutes()
 
             const QString band = body.value(QStringLiteral("band")).toString();
             const QString curMode = ModeUtils::normalizeMode(isR ? m_lastModeR : m_lastMode);
-            const BandPlan::ModeClass modeClass =
-                curMode == QLatin1String("CW") ? BandPlan::ModeClass::Cw
-                : ModeUtils::isDigital(curMode) ? BandPlan::ModeClass::Digital
-                : BandPlan::ModeClass::Phone;
+            const BandPlan::ModeClass modeClass = modeClassOf(curMode);
             const double freqKhz = BandPlan::landingFreqKhz(band, modeClass);
             if (freqKhz <= 0) {
                 HttpResponse r; r.status = 400;
@@ -10178,7 +10297,7 @@ void MainWindow::registerRemoteRoutes()
             const double freqHz = freqKhz * 1000.0;
             if (!rig->setFrequency(freqHz)) {
                 HttpResponse r; r.status = 502;
-                r.body = QByteArray("{\"error\":\"rig rejected setFrequency\"}");
+                r.body = QByteArray("{\"error\":\"rig did not accept the frequency\"}");
                 return r;
             }
             // Only flip USB <-> LSB; AM, FM, CW and data modes stay as they are.

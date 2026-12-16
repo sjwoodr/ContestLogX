@@ -31,6 +31,14 @@ public:
     static bool sendsSerialNumber(const QJsonObject& contestDef,
                                   const QString& stationClass,
                                   const PromptLookup& promptValue);
+
+    // Label for a QSO-entry field (a log column such as "SNr"): the
+    // contest's friendly qsoFields name for that column with a trailing
+    // " Rcvd" / " Received" dropped, since every entry field is something
+    // received ("Nr Rcvd" -> "Nr", "Prec Rcvd" -> "Prec"). Without a
+    // qsoFields name, the column minus its sent/received suffix ("RSTr" ->
+    // "RST"), so the internal s/r naming never reaches the operator.
+    static QString entryFieldLabel(const QJsonObject& contestDef, const QString& column);
 };
 
 #endif // CONTESTDEFUTILS_H

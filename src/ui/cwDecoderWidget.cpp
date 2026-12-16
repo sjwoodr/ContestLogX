@@ -21,7 +21,6 @@
 #include <QLabel>
 #include <QApplication>
 #include <QMediaDevices>
-#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPalette>
 #include <QtGlobal>
@@ -298,6 +297,16 @@ void CwDecoderWidget::buildUi()
 
     outer->addLayout(controls);
 
+    // Why the decoder isn't running (audio device busy/silent, microphone
+    // permission). Replaces the old modal dialogs, which could pop up at
+    // startup during a phone contest when another app held the sound card.
+    m_audioErrorLabel = new QLabel(this);
+    m_audioErrorLabel->setWordWrap(true);
+    m_audioErrorLabel->setTextFormat(Qt::PlainText);
+    m_audioErrorLabel->setStyleSheet(QStringLiteral("QLabel { color: #d97706; }"));
+    m_audioErrorLabel->hide();
+    outer->addWidget(m_audioErrorLabel);
+
     // Rows container - populated in rebuildRows() once the worker emits
     // binLayoutChanged() with the actual center frequencies.
     m_rowsContainer = new QWidget(this);
@@ -392,6 +401,7 @@ void CwDecoderWidget::saveSettings()
 void CwDecoderWidget::beginDecoding(const QString& audioDeviceDescription)
 {
     endDecoding();
+    clearAudioError();
 
     // Keep the widget's audio combo in sync when beginDecoding is driven
     // externally (e.g., operator changed the device in the Rig Connection
@@ -417,7 +427,7 @@ void CwDecoderWidget::beginDecoding(const QString& audioDeviceDescription)
     // virtual sources don't (they synthesize audio internally) so we
     // skip the check for them. ensureMicrophonePermissionFor() handles
     // the three cases: Granted (returns true, fall through), Denied
-    // (shows dialog, returns false), Undetermined (kicks off async
+    // (shows the reason in the dock, returns false), Undetermined (kicks off async
     // request, returns false; on grant it re-invokes beginDecoding).
     if (!isPracticeCw && !isPracticeTest) {
         if (!ensureMicrophonePermissionFor(audioDeviceDescription)) return;
@@ -483,7 +493,7 @@ void CwDecoderWidget::beginDecoding(const QString& audioDeviceDescription)
             QString("Audio path error for %1: %2")
                 .arg(isRightRadio() ? "Radio R" : "Radio L", message));
         endDecoding();
-        QMessageBox::warning(this, tr("CW Decoder - no audio"), message);
+        showAudioError(tr("No audio - decoder stopped."), message);
     }, Qt::QueuedConnection);
     connect(m_worker, &CwDecoderWorker::pttFallbackLogged, this, [this]() {
         // FR-019b fallback notice - always log this one since it indicates a
@@ -573,7 +583,7 @@ bool CwDecoderWidget::ensureMicrophonePermissionFor(const QString& audioDeviceDe
                 if (p.status() == Qt::PermissionStatus::Granted) {
                     beginDecoding(audioDeviceDescription);
                 } else {
-                    showMicrophonePermissionDeniedDialog();
+                    showMicrophonePermissionDenied();
                 }
             });
         return false;
@@ -583,7 +593,7 @@ bool CwDecoderWidget::ensureMicrophonePermissionFor(const QString& audioDeviceDe
     DebugLogger::instance().log("CwDecoder",
         QString("%1 microphone permission denied - decoder cannot capture from '%2'")
             .arg(isRightRadio() ? "Radio R" : "Radio L", audioDeviceDescription));
-    showMicrophonePermissionDeniedDialog();
+    showMicrophonePermissionDenied();
     return false;
 #else
     // QPermission API not compiled in (older Qt, or a Qt 6.5+ build with
@@ -596,7 +606,7 @@ bool CwDecoderWidget::ensureMicrophonePermissionFor(const QString& audioDeviceDe
 #endif
 }
 
-void CwDecoderWidget::showMicrophonePermissionDeniedDialog()
+void CwDecoderWidget::showMicrophonePermissionDenied()
 {
     // Platform-specific instructions because the fix path differs. The
     // generic case covers Linux (where Qt currently always reports
@@ -622,11 +632,25 @@ void CwDecoderWidget::showMicrophonePermissionDeniedDialog()
         "Decoder again.");
 #endif
 
-    QMessageBox::warning(
-        this,
-        tr("CW Decoder - microphone access denied"),
-        tr("The operating system has not granted ContestLogX access to your "
-           "microphone, so the CW Decoder cannot capture audio.\n\n%1").arg(detail));
+    showAudioError(tr("Microphone access denied - the CW Decoder cannot capture audio."), detail);
+}
+
+void CwDecoderWidget::showAudioError(const QString& headline, const QString& detail)
+{
+    const QString text = detail.isEmpty() ? headline : headline + QStringLiteral("\n") + detail;
+    if (m_audioErrorLabel) {
+        m_audioErrorLabel->setText(text);
+        m_audioErrorLabel->show();
+    }
+    emit audioError(headline);
+}
+
+void CwDecoderWidget::clearAudioError()
+{
+    if (m_audioErrorLabel) {
+        m_audioErrorLabel->clear();
+        m_audioErrorLabel->hide();
+    }
 }
 
 void CwDecoderWidget::endDecoding()

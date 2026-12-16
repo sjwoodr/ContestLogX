@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(ContestLogX VERSION 0.9.17 LANGUAGES CXX)
+project(ContestLogX VERSION 0.9.18 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -81,6 +81,7 @@ set(SOURCES
     src/utils/iotaUtils.cpp
     src/utils/cabrilloDefaults.cpp
     src/utils/exportFormat.cpp
+    src/utils/tuneAwayTracker.cpp
     src/utils/ttsManager.cpp
     src/utils/piperManager.cpp
     src/database/dxccDatabase.cpp
@@ -167,6 +168,7 @@ set(HEADERS
      src/utils/iotaUtils.h
      src/utils/cabrilloDefaults.h
      src/utils/exportFormat.h
+     src/utils/tuneAwayTracker.h
      include/dxccDatabase.h
      include/eadxDatabase.h
      include/qrzcqApi.h

@@ -1869,6 +1869,69 @@ void Settings::setOnlineScoringPerQso(bool perQso)
     m_modified = true;
 }
 
+bool Settings::getTuneAwayClearsCall() const
+{
+    return m_settings["qsoEntry"].toObject()["tuneAwayClearsCall"].toBool(true);
+}
+
+void Settings::setTuneAwayClearsCall(bool enabled)
+{
+    QJsonObject entry = m_settings["qsoEntry"].toObject();
+    entry["tuneAwayClearsCall"] = enabled;
+    m_settings["qsoEntry"] = entry;
+    m_modified = true;
+}
+
+namespace {
+QString tuneAwayKey(BandPlan::ModeClass modeClass)
+{
+    switch (modeClass) {
+    case BandPlan::ModeClass::Cw:      return QStringLiteral("cw");
+    case BandPlan::ModeClass::Digital: return QStringLiteral("digital");
+    case BandPlan::ModeClass::Phone:   break;
+    }
+    return QStringLiteral("phone");
+}
+
+TuneAwayLimits boundedTuneAway(TuneAwayLimits limits)
+{
+    limits.clearKhz = qBound(Settings::kTuneAwayMinClearKhz, limits.clearKhz,
+                             Settings::kTuneAwayMaxClearKhz);
+    limits.restoreKhz = qBound(Settings::kTuneAwayMinRestoreKhz, limits.restoreKhz,
+                               limits.clearKhz);
+    return limits;
+}
+}
+
+TuneAwayLimits Settings::defaultTuneAwayLimits(BandPlan::ModeClass modeClass)
+{
+    if (modeClass == BandPlan::ModeClass::Phone)
+        return {3.0, 1.0};
+    return {1.0, 0.3};   // CW and digital: narrow signals, close together
+}
+
+TuneAwayLimits Settings::getTuneAwayLimits(BandPlan::ModeClass modeClass) const
+{
+    TuneAwayLimits limits = defaultTuneAwayLimits(modeClass);
+    const QJsonObject saved = m_settings["qsoEntry"].toObject()["tuneAway"].toObject()
+                                  [tuneAwayKey(modeClass)].toObject();
+    limits.clearKhz = saved["clearKhz"].toDouble(limits.clearKhz);
+    limits.restoreKhz = saved["restoreKhz"].toDouble(limits.restoreKhz);
+    return boundedTuneAway(limits);
+}
+
+void Settings::setTuneAwayLimits(BandPlan::ModeClass modeClass, const TuneAwayLimits& limits)
+{
+    const TuneAwayLimits bounded = boundedTuneAway(limits);
+    QJsonObject entry = m_settings["qsoEntry"].toObject();
+    QJsonObject tuneAway = entry["tuneAway"].toObject();
+    tuneAway[tuneAwayKey(modeClass)] = QJsonObject{
+        {"clearKhz", bounded.clearKhz}, {"restoreKhz", bounded.restoreKhz}};
+    entry["tuneAway"] = tuneAway;
+    m_settings["qsoEntry"] = entry;
+    m_modified = true;
+}
+
 // ---------------------------------------------------------------------------
 // Cloud storage (specs/005-cloud-storage). accessKey/secretKey use the same XOR
 // obfuscation as the other stored credentials above.

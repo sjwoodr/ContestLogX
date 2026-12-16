@@ -98,6 +98,13 @@
                          font-variant-numeric: tabular-nums;
                          font-family: inherit; }
     .rc-freq-row input:focus { outline: none; border-color: var(--accent); }
+    .rc-btn:disabled, .rc-freq-row input:disabled {
+                opacity: 0.4; cursor: not-allowed; }
+    .rc-btn:disabled:hover { background: #21262d; }
+    /* Why a rig command didn't happen: "rig not connected", or the error
+       CLX returned. Hidden when empty. */
+    .rc-msg   { font-size: 0.85rem; color: #f0b429; margin: 0 0 8px 0; }
+    .rc-msg:empty { display: none; }
     .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%;
            background: var(--muted); vertical-align: middle; margin-right: 6px; }
     .dot.on { background: var(--good); }
@@ -155,6 +162,7 @@
 
       <div class="card" id="rig-control-card">
         <h2>Rig Control</h2>
+        <div id="rc-msg" class="rc-msg" role="status"></div>
         <div id="rc-radio-toggle" class="rc-group" style="display:none">
           <button class="rc-btn rc-active" data-radio="L">Radio L</button>
           <button class="rc-btn"            data-radio="R">Radio R</button>
@@ -244,7 +252,12 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      if (!r.ok) throw new Error(r.status + ' ' + r.statusText);
+      if (!r.ok) {
+        // CLX answers errors as {"error": "..."}; show that, not "503".
+        let msg = r.status + ' ' + r.statusText;
+        try { const j = await r.json(); if (j && j.error) msg = j.error; } catch (e) {}
+        throw new Error(msg);
+      }
       return await r.json();
     }
 
@@ -254,6 +267,29 @@
     // Cache of the most recent /api/rig response so the L/R toggle can
     // re-highlight buttons without waiting for the next poll.
     let lastRigData = {};
+
+    // Message line on the Rig Control card. A failed command shows its
+    // error for a few seconds; a disconnected rig shows a standing note.
+    let rcMsgTimer = null;
+    let rcDisconnectedNote = '';
+    function showRcError(text) {
+      const el = document.getElementById('rc-msg');
+      el.textContent = 'Not done: ' + text;
+      clearTimeout(rcMsgTimer);
+      rcMsgTimer = setTimeout(() => { el.textContent = rcDisconnectedNote; rcMsgTimer = null; }, 6000);
+    }
+
+    // Band, mode and frequency need a connected rig; Run/S&P doesn't.
+    // Grey them out while the selected radio's rig is down, rather than
+    // letting taps fail silently.
+    function updateRigControlEnabled() {
+      const rig = (selectedRadio === 'R') ? lastRigData.radioR : lastRigData.radioL;
+      const down = !!rig && !rig.connected;
+      document.querySelectorAll('#rc-bands .rc-btn, #rc-modes .rc-btn, #rc-freq-go, #rc-freq')
+        .forEach(el => { el.disabled = down; });
+      rcDisconnectedNote = down ? 'Rig not connected - band, mode and frequency are unavailable' : '';
+      if (!rcMsgTimer) document.getElementById('rc-msg').textContent = rcDisconnectedNote;
+    }
 
     // Highlight the band / mode / run-sp button that matches the current
     // rig state for the selected radio.
@@ -285,7 +321,7 @@
       b.addEventListener('click', async () => {
         optimisticActivate('rc-bands', b);
         try { await post('/api/rig/band', { radio: selectedRadio, band: b.dataset.band }); }
-        catch (e) { /* next refresh reconciles */ }
+        catch (e) { showRcError(e.message); }   // refresh() below resets the highlight
         refresh();
       });
     });
@@ -293,7 +329,7 @@
       b.addEventListener('click', async () => {
         optimisticActivate('rc-modes', b);
         try { await post('/api/rig/qsy', { radio: selectedRadio, mode: b.dataset.mode }); }
-        catch (e) {}
+        catch (e) { showRcError(e.message); }
         refresh();
       });
     });
@@ -301,7 +337,7 @@
       b.addEventListener('click', async () => {
         optimisticActivate('rc-runsp', b);
         try { await post('/api/rig/run_mode', { radio: selectedRadio, mode: b.dataset.runsp }); }
-        catch (e) {}
+        catch (e) { showRcError(e.message); }
         refresh();
       });
     });
@@ -312,6 +348,7 @@
           bb.classList.toggle('rc-active', bb.dataset.radio === selectedRadio);
         });
         updateRigControlActiveStates();
+        updateRigControlEnabled();
       });
     });
     document.getElementById('rc-freq-go').addEventListener('click', async () => {
@@ -320,7 +357,7 @@
       if (!(val > 0)) { inp.focus(); return; }
       const freqHz = Math.round(val * 1e6);
       try { await post('/api/rig/qsy', { radio: selectedRadio, freq_hz: freqHz }); }
-      catch (e) {}
+      catch (e) { showRcError(e.message); }
       inp.value = '';
       refresh();
     });
@@ -424,6 +461,7 @@
           }
         }
         updateRigControlActiveStates();
+        updateRigControlEnabled();
 
         document.getElementById('prop-sfi').textContent = prop.sfi || ' - ';
         document.getElementById('prop-a').textContent   = (prop.aIndex != null) ? prop.aIndex : ' - ';

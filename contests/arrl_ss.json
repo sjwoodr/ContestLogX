@@ -92,7 +92,7 @@
       ],
       "required": true,
       "storeInMeta": true,
-      "description": "The precedence sent in every exchange. Single Operator Unlimited is always U and Multioperator always M, whatever the power level, so answer the power question as well.",
+      "description": "The precedence sent in every exchange. Q, A and B already say the power level. Single Operator Unlimited is always U, Multioperator always M and School Club always S, whatever the power, so for those the power question follows.",
       "exchangeFieldMapping": {
         "operatingCategory": "PRECs"
       }
@@ -108,7 +108,8 @@
       ],
       "required": true,
       "storeInMeta": true,
-      "description": "Used for the Cabrillo CATEGORY-POWER header. It is not part of the on-air exchange, but it must agree with precedence Q, A or B."
+      "visibleWhen": {"promptId": "operatingCategory", "values": ["U", "M", "S"]},
+      "description": "Used for the Cabrillo CATEGORY-POWER header; not part of the on-air exchange. Asked only for precedence U, M and S - for Q, A and B the power comes from the precedence (logging.cabrillo.headerMap)."
     },
     {
       "id": "myCheck",
@@ -275,6 +276,14 @@
           "promptId": "operatingCategory",
           "values": {
             "S": "SCHOOL"
+          }
+        },
+        "CATEGORY-POWER": {
+          "promptId": "operatingCategory",
+          "values": {
+            "Q": "QRP",
+            "A": "LOW",
+            "B": "HIGH"
           }
         }
       },

@@ -20,6 +20,7 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QDialogButtonBox>
 #include <QStyle>
 #include <QTabWidget>
@@ -131,6 +132,17 @@ void PreferencesDialog::setupUi()
 #else
     m_forceX11Check->setVisible(false);
 #endif
+
+    m_tuneAwayCheck = new QCheckBox("Clear an unlogged call when you tune away from it", this);
+    m_tuneAwayCheck->setToolTip(
+        "The call (and any exchange typed) is spotted on the band map at its frequency.\n"
+        "Tune back to it with the call field empty and it comes back.");
+    m_tuneAwayCheck->setChecked(Settings::instance().getTuneAwayClearsCall());
+    displayLayout->addRow("QSO Entry:", m_tuneAwayCheck);
+    QWidget *tuneAwayLimits = createTuneAwayLimits();
+    tuneAwayLimits->setEnabled(m_tuneAwayCheck->isChecked());
+    connect(m_tuneAwayCheck, &QCheckBox::toggled, tuneAwayLimits, &QWidget::setEnabled);
+    displayLayout->addRow("", tuneAwayLimits);
 
     tabWidget->addTab(displayTab, "Display");
 
@@ -556,6 +568,65 @@ void PreferencesDialog::onApply()
     saveSettings();
 }
 
+// Tune-away distances: a row per kind of mode, how far clears the call and
+// how close brings it back.
+QWidget *PreferencesDialog::createTuneAwayLimits()
+{
+    QWidget *box = new QWidget(this);
+    QGridLayout *grid = new QGridLayout(box);
+    grid->setContentsMargins(0, 0, 0, 0);
+    grid->addWidget(new QLabel("Clear beyond", box), 0, 1);
+    grid->addWidget(new QLabel("Re-fill within", box), 0, 2);
+    grid->setColumnStretch(3, 1);
+
+    auto makeSpin = [box](double min, double max, double step, double value) {
+        QDoubleSpinBox *spin = new QDoubleSpinBox(box);
+        spin->setDecimals(1);
+        spin->setRange(min, max);
+        spin->setSingleStep(step);
+        spin->setSuffix(" kHz");
+        spin->setValue(value);
+        return spin;
+    };
+
+    const QList<QPair<QString, BandPlan::ModeClass>> modes = {
+        {"CW:", BandPlan::ModeClass::Cw},
+        {"SSB / phone:", BandPlan::ModeClass::Phone},
+        {"RTTY / digital:", BandPlan::ModeClass::Digital},
+    };
+    for (const auto &mode : modes) {
+        const TuneAwayLimits limits = Settings::instance().getTuneAwayLimits(mode.second);
+        QDoubleSpinBox *clearSpin = makeSpin(Settings::kTuneAwayMinClearKhz,
+                                             Settings::kTuneAwayMaxClearKhz, 0.5, limits.clearKhz);
+        QDoubleSpinBox *restoreSpin = makeSpin(Settings::kTuneAwayMinRestoreKhz,
+                                               limits.clearKhz, 0.1, limits.restoreKhz);
+        clearSpin->setToolTip("Tuning further than this from where you entered the call clears it.");
+        restoreSpin->setToolTip("Tuning back within this of a cleared call brings it back.\n"
+                                "Can't be more than the clear distance.");
+        connect(clearSpin, qOverload<double>(&QDoubleSpinBox::valueChanged),
+                restoreSpin, &QDoubleSpinBox::setMaximum);
+        const int row = grid->rowCount();
+        grid->addWidget(new QLabel(mode.first, box), row, 0);
+        grid->addWidget(clearSpin, row, 1);
+        grid->addWidget(restoreSpin, row, 2);
+        m_tuneAwayRows.append({mode.second, clearSpin, restoreSpin});
+    }
+
+    // Only fills in the boxes; like everything else here it's saved on OK.
+    QPushButton *defaultsButton = new QPushButton("Restore defaults", box);
+    defaultsButton->setAutoDefault(false);
+    defaultsButton->setToolTip("Put these distances back to the ContestLogX defaults.");
+    connect(defaultsButton, &QPushButton::clicked, this, [this]() {
+        for (const TuneAwayRow &row : std::as_const(m_tuneAwayRows)) {
+            const TuneAwayLimits limits = Settings::defaultTuneAwayLimits(row.modeClass);
+            row.clearSpin->setValue(limits.clearKhz);   // also sets the re-fill maximum
+            row.restoreSpin->setValue(limits.restoreKhz);
+        }
+    });
+    grid->addWidget(defaultsButton, grid->rowCount(), 1, 1, 2, Qt::AlignLeft);
+    return box;
+}
+
 void PreferencesDialog::saveSettings()
 {
     Settings &settings = Settings::instance();
@@ -593,6 +664,9 @@ void PreferencesDialog::saveSettings()
     }
 
     settings.setForceX11(m_forceX11Check->isChecked());
+    settings.setTuneAwayClearsCall(m_tuneAwayCheck->isChecked());
+    for (const TuneAwayRow &row : std::as_const(m_tuneAwayRows))
+        settings.setTuneAwayLimits(row.modeClass, {row.clearSpin->value(), row.restoreSpin->value()});
 
     // Shortcuts
     m_shortcutsWidget->saveShortcuts();

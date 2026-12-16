@@ -8,9 +8,12 @@
 #include <QtTest/QtTest>
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMap>
+#include <QRegularExpression>
+#include <QSet>
 
 #include "utils/contestDefUtils.h"
 
@@ -26,6 +29,9 @@ private slots:
     void serialContestsWithDefaultSetup();
     void dxOnlySerialDependsOnStationType();
     void stationClassSerials();
+    void entryFieldLabelsSweepstakes();
+    void entryFieldLabelsFallback();
+    void noEntryLabelShowsInternalSuffix();
 
 private:
     static QJsonObject load(const QString& name);
@@ -100,6 +106,64 @@ void TestContestDefUtils::stationClassSerials()
     const QJsonObject naqp = load("naqp");
     QVERIFY(!naqp.isEmpty());
     QVERIFY(!sends(naqp, "SO_UNASSISTED_CW"));
+}
+
+// The entry panel used to label boxes with the raw log column ("SNr:",
+// "PRECr:"); a podcast reviewer called out the "trailing r's".
+void TestContestDefUtils::entryFieldLabelsSweepstakes()
+{
+    const QJsonObject ss = load(QStringLiteral("arrl_ss"));
+    QVERIFY(!ss.isEmpty());
+    QCOMPARE(ContestDefUtils::entryFieldLabel(ss, QStringLiteral("SNr")),   QStringLiteral("Nr"));
+    QCOMPARE(ContestDefUtils::entryFieldLabel(ss, QStringLiteral("PRECr")), QStringLiteral("Prec"));
+    QCOMPARE(ContestDefUtils::entryFieldLabel(ss, QStringLiteral("CHKr")),  QStringLiteral("Chk"));
+    QCOMPARE(ContestDefUtils::entryFieldLabel(ss, QStringLiteral("EXCHr")), QStringLiteral("Sec"));
+}
+
+// Contests whose qsoFields don't name an entry column fall back to the column
+// without its suffix; a sent column says so (General DXCC has RSTs and RSTr).
+void TestContestDefUtils::entryFieldLabelsFallback()
+{
+    const QJsonObject none;
+    QCOMPARE(ContestDefUtils::entryFieldLabel(none, QStringLiteral("RSTr")),  QStringLiteral("RST"));
+    QCOMPARE(ContestDefUtils::entryFieldLabel(none, QStringLiteral("RSTs")),  QStringLiteral("RST Sent"));
+    QCOMPARE(ContestDefUtils::entryFieldLabel(none, QStringLiteral("EXCHr")), QStringLiteral("Exch"));
+    QCOMPARE(ContestDefUtils::entryFieldLabel(none, QStringLiteral("NAMEr")), QStringLiteral("Name"));
+    QCOMPARE(ContestDefUtils::entryFieldLabel(none, QStringLiteral("NOTES")), QStringLiteral("NOTES"));
+
+    const QJsonObject dxcc = load(QStringLiteral("general_dxcc"));
+    QVERIFY(!dxcc.isEmpty());
+    QVERIFY(ContestDefUtils::entryFieldLabel(dxcc, QStringLiteral("RSTs"))
+            != ContestDefUtils::entryFieldLabel(dxcc, QStringLiteral("RSTr")));
+}
+
+// Across every shipped contest: no entry label ends in the internal lowercase
+// s/r suffix, none is empty, and no panel shows the same label twice.
+void TestContestDefUtils::noEntryLabelShowsInternalSuffix()
+{
+    QDir dir(QStringLiteral(CLX_SOURCE_DIR "/contests"));
+    const QStringList files = dir.entryList({QStringLiteral("*.json")}, QDir::Files);
+    QVERIFY(!files.isEmpty());
+    for (const QString& file : files) {
+        const QJsonObject def = load(file.chopped(5));
+        const QJsonArray entry = def.value(QStringLiteral("ui")).toObject()
+                                    .value(QStringLiteral("entryFields")).toArray();
+        QSet<QString> seen;
+        for (const QJsonValue& v : entry) {
+            const QString col = v.toString();
+            if (col == QLatin1String("CALL")) continue;
+            const QString label = ContestDefUtils::entryFieldLabel(def, col);
+            const QString where = file + ": " + col + " -> '" + label + "'";
+            QVERIFY2(!label.isEmpty(), qPrintable(where));
+            // A raw column name ("SNr", "RSTr") must never be the label;
+            // "Nr" is fine (one capital), "SNr" is not.
+            static const QRegularExpression rawColumn(QStringLiteral("^[A-Z]{2,}[rs]$"));
+            QVERIFY2(!rawColumn.match(label).hasMatch(), qPrintable(where));
+            QVERIFY2(label != col || !rawColumn.match(col).hasMatch(), qPrintable(where));
+            QVERIFY2(!seen.contains(label), qPrintable(where + " (duplicate)"));
+            seen.insert(label);
+        }
+    }
 }
 
 QTEST_MAIN(TestContestDefUtils)

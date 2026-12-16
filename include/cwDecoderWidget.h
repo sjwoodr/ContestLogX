@@ -92,6 +92,11 @@ signals:
     // informational - MainWindow routes to owningRadio's entry.
     void callClicked(const QString& callsign, int binIndex);
     void rstClicked(const QString& rst, int binIndex);
+    // The decoder stopped because it can't get audio (device busy or silent,
+    // microphone permission denied). The same text is shown in the dock;
+    // MainWindow also puts it in the status bar. Never a modal dialog - this
+    // can fire at startup in the middle of a phone contest.
+    void audioError(const QString& message);
 
 private slots:
     void onCharDecoded(int binIndex, QChar ch, qint64 timestampMs);
@@ -122,12 +127,16 @@ private:
     // a real-device capture is started. Returns true if we already hold
     // permission and beginDecoding should continue immediately. Returns
     // false if permission is denied or pending - the helper itself handles
-    // user feedback (modal dialog on denial) and async retry on grant
+    // user feedback (message in the dock on denial) and async retry on grant
     // (re-invokes beginDecoding with the same device when the OS responds).
     // Skipped for the practice virtual sources since they don't touch a
     // real audio input device.
     bool ensureMicrophonePermissionFor(const QString& audioDeviceDescription);
-    void showMicrophonePermissionDeniedDialog();
+    void showMicrophonePermissionDenied();
+    // Message line under the toolbar: why the decoder isn't running.
+    // Cleared when decoding starts again.
+    void showAudioError(const QString& headline, const QString& detail);
+    void clearAudioError();
 
     clx::audio::RadioSide m_owningRadio;
 
@@ -141,6 +150,7 @@ private:
     QVector<CwDecoderRow> m_rows;
     QPushButton* m_clearButton = nullptr;
     QPushButton* m_startStopButton = nullptr;
+    QLabel* m_audioErrorLabel = nullptr;
     void updateStartStopButton();
     QSpinBox* m_centerHzSpin = nullptr;
     QSpinBox* m_binCountSpin = nullptr;

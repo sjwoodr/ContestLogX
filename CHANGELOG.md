@@ -2,6 +2,17 @@
 
 All notable changes to ContestLogX are documented in this file.
 
+## [0.9.18]
+
+### Contest Updates
+- ARRL Sweepstakes: setup no longer asks for your power category when your precedence already says it. Q, A and B set QRP, Low and High power for the Cabrillo log and online scores; the power question is only asked for U, M and S. Thanks NE4RD for the report
+
+### Other Changes and Bugfixes
+- QSO Entry: tuning away from a call you haven't logged (more than 3 kHz on phone, 1 kHz on CW and digital) now clears it from the entry window and leaves it on the Band Map where you heard it. Tune back to it (within 1 kHz on phone, 0.3 kHz on CW and digital) with the call box empty and the call, and anything you typed in the exchange, comes back. On by default; turn it off or set your own distances for CW, phone and RTTY/digital in Preferences > Display.
+- QSO Entry: the exchange boxes are now labelled with plain names such as Nr, Prec, Chk and Sec instead of the internal field names (SNr, PRECr, CHKr) with their trailing "r". Thanks NE4RD for the report
+- CW Decoder: when it can't get audio (another program has the sound card, the device is silent, or microphone access is denied) it now says so in the decoder window and the status bar instead of popping up a dialog. Before, a dialog could appear at startup in the middle of a phone contest. Thanks NE4RD for the report
+- Remote Dashboard: when a band, mode or frequency change can't be made, the Rig Control card now says why (for example "rig not connected") instead of doing nothing. While the rig is disconnected those buttons are greyed out; Run/S&P still works
+
 ## [0.9.17]
 
 ### Contest Updates

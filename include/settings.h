@@ -18,6 +18,8 @@
 #include "cwMemory.h"
 #include "ssbMemory.h"
 #include "net/cloudStorageTypes.h"
+#include "../src/utils/bandPlan.h"
+#include "../src/utils/tuneAwayTracker.h"
 
 /**
  * @brief Application settings manager
@@ -397,6 +399,20 @@ public:
     void setOnlineScoringInterval(int minutes);
     bool getOnlineScoringPerQso() const;
     void setOnlineScoringPerQso(bool perQso);
+
+    // QSO entry: tuning away from an unlogged call clears it and spots it on
+    // the band map; tuning back restores it. Default on.
+    bool getTuneAwayClearsCall() const;
+    void setTuneAwayClearsCall(bool enabled);
+    // The distances, per kind of mode. Values are kept in range, with
+    // restoreKhz never above clearKhz (a cleared call would come straight
+    // back). Defaults: phone 3 / 1 kHz, CW and digital 1 / 0.3 kHz.
+    static constexpr double kTuneAwayMinClearKhz = 0.5;
+    static constexpr double kTuneAwayMaxClearKhz = 20.0;
+    static constexpr double kTuneAwayMinRestoreKhz = 0.1;
+    static TuneAwayLimits defaultTuneAwayLimits(BandPlan::ModeClass modeClass);
+    TuneAwayLimits getTuneAwayLimits(BandPlan::ModeClass modeClass) const;
+    void setTuneAwayLimits(BandPlan::ModeClass modeClass, const TuneAwayLimits& limits);
 
     // Cloud storage (see specs/005-cloud-storage). Stored under "cloudStorage".
     // accessKey/secretKey are obfuscated with the same XOR helper as other credentials.

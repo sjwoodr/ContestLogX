@@ -68,7 +68,7 @@ QDataStream* reader(const QByteArray& data)
 
 void TestWsjtxListener::testValidQsoLoggedParses()
 {
-    const QDateTime t(QDate(2026, 11, 7), QTime(21, 15, 0), QTimeZone::UTC);
+    const QDateTime t(QDate(2026, 11, 7), QTime(21, 15, 0), QTimeZone::utc());
     QByteArray data = header(kQsoLogged);
     {
         QDataStream s(&data, QIODevice::WriteOnly | QIODevice::Append);
@@ -149,7 +149,7 @@ void TestWsjtxListener::testHugeLengthInQsoLoggedRejected()
     {
         QDataStream s(&data, QIODevice::WriteOnly | QIODevice::Append);
         s.setByteOrder(QDataStream::BigEndian);
-        putDateTime(s, QDateTime(QDate(2026, 11, 7), QTime(21, 15), QTimeZone::UTC));
+        putDateTime(s, QDateTime(QDate(2026, 11, 7), QTime(21, 15), QTimeZone::utc()));
         s << quint32(0x7FFFFFFF);       // dxCall length: 2 GiB
         s.writeRawData("K1ABC", 5);
     }

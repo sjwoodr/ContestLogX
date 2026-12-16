@@ -17,12 +17,14 @@
 #include <QPushButton>
 #include <QFontComboBox>
 #include <QSpinBox>
+#include <QDoubleSpinBox>
 #include <QFont>
 #include <QLabel>
 #include <QList>
 #include <QListWidget>
 
 #include "net/cloudStorageTypes.h"
+#include "../src/utils/bandPlan.h"
 
 class QrzcqApi;
 class QrzApi;
@@ -91,6 +93,14 @@ private:
     // Display tab
     QComboBox *m_themeCombo;
     QCheckBox *m_forceX11Check;
+    QCheckBox *m_tuneAwayCheck = nullptr;
+    struct TuneAwayRow {
+        BandPlan::ModeClass modeClass;
+        QDoubleSpinBox *clearSpin;
+        QDoubleSpinBox *restoreSpin;
+    };
+    QList<TuneAwayRow> m_tuneAwayRows;
+    QWidget *createTuneAwayLimits();
     QString m_originalTheme;
     bool m_themeChanged;
 

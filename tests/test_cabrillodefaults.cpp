@@ -153,6 +153,33 @@ void TestCabrilloDefaults::explicitHeaderMaps()
     const auto sch = CabrilloDefaults::fromSetup(load("arrl_ss"), QString(), {{"operatingCategory", "S"}});
     QCOMPARE(sch.value("CATEGORY-STATION"), QStringLiteral("SCHOOL"));
 
+    // Q/A/B already say the power, so setup no longer asks the power question
+    // for them: the header comes from the precedence alone, and wins over a
+    // power answer left over from an earlier U/M/S setup.
+    const QJsonObject ss = load("arrl_ss");
+    QCOMPARE(CabrilloDefaults::fromSetup(ss, QString(), {{"operatingCategory", "Q"}}).value("CATEGORY-POWER"),
+             QStringLiteral("QRP"));
+    QCOMPARE(CabrilloDefaults::fromSetup(ss, QString(), {{"operatingCategory", "A"}}).value("CATEGORY-POWER"),
+             QStringLiteral("LOW"));
+    QCOMPARE(CabrilloDefaults::fromSetup(ss, QString(), {{"operatingCategory", "B"}}).value("CATEGORY-POWER"),
+             QStringLiteral("HIGH"));
+    QCOMPARE(CabrilloDefaults::fromSetup(ss, QString(),
+                 {{"operatingCategory", "A"}, {"powerCategory", "HP"}}).value("CATEGORY-POWER"),
+             QStringLiteral("LOW"));
+    QCOMPARE(CabrilloDefaults::fromSetup(ss, QString(),
+                 {{"operatingCategory", "M"}, {"powerCategory", "LP"}}).value("CATEGORY-POWER"),
+             QStringLiteral("LOW"));
+    // ...and the power prompt is only shown for U, M and S.
+    for (const QJsonValue& v : ss["userPrompts"].toArray()) {
+        const QJsonObject prompt = v.toObject();
+        if (prompt["id"].toString() != QLatin1String("powerCategory")) continue;
+        const QJsonObject vw = prompt["visibleWhen"].toObject();
+        QCOMPARE(vw["promptId"].toString(), QStringLiteral("operatingCategory"));
+        QStringList shownFor;
+        for (const QJsonValue& x : vw["values"].toArray()) shownFor << x.toString();
+        QCOMPARE(shownFor, (QStringList{"U", "M", "S"}));
+    }
+
     const auto rl = CabrilloDefaults::fromSetup(load("arrl_vhf"), "RL", {{"contestMonth", "june"}});
     QCOMPARE(rl.value("CATEGORY-STATION"), QStringLiteral("ROVER-LIMITED"));
     QCOMPARE(rl.value("CATEGORY-OPERATOR"), QStringLiteral("SINGLE-OP"));

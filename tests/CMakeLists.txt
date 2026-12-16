@@ -97,6 +97,10 @@ add_clx_test(test_cabrillodefaults test_cabrillodefaults.cpp
     ${CMAKE_SOURCE_DIR}/src/utils/cabrilloDefaults.cpp)
 target_compile_definitions(test_cabrillodefaults PRIVATE CLX_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 
+# Tune away from an unlogged call: wipe it, park it, bring it back on return
+add_clx_test(test_tuneaway test_tuneaway.cpp
+    ${CMAKE_SOURCE_DIR}/src/utils/tuneAwayTracker.cpp)
+
 # File > Export format choice (ADIF, CSV, Cabrillo) from the save dialog
 add_clx_test(test_exportformat test_exportformat.cpp
     ${CMAKE_SOURCE_DIR}/src/utils/exportFormat.cpp)

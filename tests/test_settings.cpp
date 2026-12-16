@@ -23,6 +23,7 @@ private slots:
     void testGridSquareStorage();
     void testFlrigSettings();
     void testCwWpmStorage();
+    void testTuneAwayLimits();
 };
 
 void TestSettings::initTestCase()
@@ -37,6 +38,35 @@ void TestSettings::cleanupTestCase()
     // Remove the test settings file
     QString configPath = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation);
     QFile::remove(configPath + "/ContestLogX/ContestLogX.json");
+}
+
+void TestSettings::testTuneAwayLimits()
+{
+    using Mode = BandPlan::ModeClass;
+    Settings& settings = Settings::instance();
+    // Defaults
+    QCOMPARE(settings.getTuneAwayLimits(Mode::Phone).clearKhz, 3.0);
+    QCOMPARE(settings.getTuneAwayLimits(Mode::Phone).restoreKhz, 1.0);
+    for (Mode m : {Mode::Cw, Mode::Digital}) {
+        QCOMPARE(settings.getTuneAwayLimits(m).clearKhz, 1.0);
+        QCOMPARE(settings.getTuneAwayLimits(m).restoreKhz, 0.3);
+    }
+    // Each kind of mode is stored on its own
+    settings.setTuneAwayLimits(Mode::Cw, {0.8, 0.2});
+    QCOMPARE(settings.getTuneAwayLimits(Mode::Cw).clearKhz, 0.8);
+    QCOMPARE(settings.getTuneAwayLimits(Mode::Cw).restoreKhz, 0.2);
+    QCOMPARE(settings.getTuneAwayLimits(Mode::Digital).clearKhz, 1.0);
+    QCOMPARE(settings.getTuneAwayLimits(Mode::Phone).clearKhz, 3.0);
+    // The on/off switch doesn't disturb them
+    settings.setTuneAwayClearsCall(false);
+    QCOMPARE(settings.getTuneAwayLimits(Mode::Cw).clearKhz, 0.8);
+    settings.setTuneAwayClearsCall(true);
+    // Re-fill never wider than clear, and silly values are bounded
+    settings.setTuneAwayLimits(Mode::Phone, {2.0, 5.0});
+    QCOMPARE(settings.getTuneAwayLimits(Mode::Phone).restoreKhz, 2.0);
+    settings.setTuneAwayLimits(Mode::Phone, {0.0, 0.0});
+    QCOMPARE(settings.getTuneAwayLimits(Mode::Phone).clearKhz, Settings::kTuneAwayMinClearKhz + 0.0);
+    QCOMPARE(settings.getTuneAwayLimits(Mode::Phone).restoreKhz, Settings::kTuneAwayMinRestoreKhz + 0.0);
 }
 
 void TestSettings::testCallsignStorage()

@@ -132,7 +132,8 @@ version:
 	sed -i 's/APP_VERSION = "[0-9.]*"/APP_VERSION = "'"$$NEW_VERSION"'"/' src/main.cpp; \
 	sed -i "s|releases/download/v[0-9.]*/ContestLogX\.[0-9.]*\.|releases/download/v$$NEW_VERSION/ContestLogX.$$NEW_VERSION.|g" web/src/pages/download.astro; \
 	sed -i "s/Version [0-9.]* (Beta)/Version $$NEW_VERSION (Beta)/g" web/src/pages/download.astro; \
-	sed -i '0,/^## \[/{s/^## \[/## ['"$$NEW_VERSION"']\n\n## [/}' CHANGELOG.md; \
+	grep -qF "## [$$NEW_VERSION]" CHANGELOG.md || \
+		sed -i '0,/^## \[/{s/^## \[/## ['"$$NEW_VERSION"']\n\n## [/}' CHANGELOG.md; \
 	echo "Version updated to $$NEW_VERSION in:"; \
 	echo "  - CMakeLists.txt"; \
 	echo "  - README.md"; \
@@ -143,7 +144,8 @@ version:
 	echo ""; \
 	echo "Regenerating CMake cache..."; \
 	rm -rf build/CMakeCache.txt build/CMakeFiles; \
-	cd build && cmake .. > /dev/null 2>&1; \
+	mkdir -p build; \
+	cd build && cmake $(QT_CMAKE_ARGS) .. > /dev/null 2>&1; \
 	echo "CMake cache regenerated"; \
 	echo ""; \
 	echo "Updating copyright year..."; \
